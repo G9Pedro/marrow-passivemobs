@@ -1,0 +1,833 @@
+{
+ "version": 1,
+ "id": "passivemobs",
+ "title": "Hostile mobs leave you alone",
+ "description": "Pictures and a live check of passivemobs.",
+ "mods": [
+  "passivemobs",
+  "livetags"
+ ],
+ "mc_versions": [
+  "26.4.1"
+ ],
+ "strict_input": false,
+ "strict_logs": false,
+ "seed": "0x6D6172726F77",
+ "seed_u64": 120265299357559,
+ "viewport": [
+  1280,
+  720
+ ],
+ "gui_scale": 2,
+ "env": {
+  "ALSOFT_DRIVERS": "null"
+ },
+ "options": {
+  "tutorialStep": "none",
+  "narrator": 0,
+  "soundCategory_master": 0,
+  "guiScale": 2,
+  "overrideWidth": 1280,
+  "overrideHeight": 720,
+  "renderClouds": "false",
+  "graphicsMode": 1,
+  "bobView": false,
+  "fov": 60,
+  "gamma": 0.5,
+  "pauseOnLostFocus": false
+ },
+ "world": {
+  "name": "live_passivemobs",
+  "preset": "superflat",
+  "mode": "creative",
+  "cheats": true,
+  "time": 6000,
+  "weather": "clear"
+ },
+ "preamble": [
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule send_command_feedback false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule command_block_output false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule show_advancement_messages false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule advance_time false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule advance_weather false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_mobs false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_phantoms false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_wandering_traders false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_patrols false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule immediate_respawn true"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/time set 6000"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/weather clear 1000000"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/difficulty easy"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamemode creative @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/clear @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/kill @e[type=!minecraft:player]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/recipe give @p *"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -16,
+     63,
+     -16
+    ],
+    "max": [
+     16,
+     63,
+     16
+    ],
+    "id": "minecraft:smooth_stone"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -16,
+     64,
+     -16
+    ],
+    "max": [
+     16,
+     76,
+     16
+    ],
+    "id": "minecraft:air"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 15,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 4
+   }
+  }
+ ],
+ "steps": [
+  {
+   "type": "wait_state",
+   "field": "client.ready",
+   "value": true,
+   "timeout_ms": 60000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -16,
+     63,
+     -16
+    ],
+    "max": [
+     16,
+     63,
+     16
+    ],
+    "id": "minecraft:grass_block"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -5,
+     64,
+     -4
+    ],
+    "max": [
+     -5,
+     67,
+     -4
+    ],
+    "id": "minecraft:oak_log"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -6,
+     67,
+     -5
+    ],
+    "max": [
+     -4,
+     68,
+     -3
+    ],
+    "id": "minecraft:oak_leaves[persistent=true]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     5,
+     64,
+     -4
+    ],
+    "max": [
+     5,
+     67,
+     -4
+    ],
+    "id": "minecraft:oak_log"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     4,
+     67,
+     -5
+    ],
+    "max": [
+     6,
+     68,
+     -3
+    ],
+    "id": "minecraft:oak_leaves[persistent=true]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -2,
+     64,
+     -7
+    ],
+    "max": [
+     -2,
+     67,
+     -7
+    ],
+    "id": "minecraft:oak_log"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -3,
+     67,
+     -8
+    ],
+    "max": [
+     -1,
+     68,
+     -6
+    ],
+    "id": "minecraft:oak_leaves[persistent=true]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     3,
+     64,
+     -7
+    ],
+    "max": [
+     3,
+     67,
+     -7
+    ],
+    "id": "minecraft:oak_log"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     2,
+     67,
+     -8
+    ],
+    "max": [
+     4,
+     68,
+     -6
+    ],
+    "id": "minecraft:oak_leaves[persistent=true]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamemode survival @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 8,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/summon zombie 2.5 64 2.0 {Silent:1b,equipment:{head:{id:iron_helmet}}}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/summon skeleton -1.5 64 2.0 {Silent:1b,equipment:{head:{id:iron_helmet},mainhand:{id:bow}}}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/summon creeper 0.5 64 3.5 {Silent:1b}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if data entity @p {Health:20.0f} run setblock -15 62 -15 minecraft:gold_block"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if entity @e[type=creeper] run setblock -14 62 -15 minecraft:gold_block"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute as @e[type=!minecraft:player] run data merge entity @s {NoAI:1b}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/tp @e[type=zombie] 2.1 64 0.6 20 0"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/tp @e[type=skeleton] -1.2 64 0.6 -20 0"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/tp @e[type=creeper] -2.6 64 0.2 -30 0"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "F5",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "F5",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "cover.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "F5",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/kill @e[type=!minecraft:player]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 30
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/summon husk 0.5 64 3.5 {Silent:1b}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -13 62 -15 minecraft:gold_block"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if data entity @p {Health:20.0f} run setblock -13 62 -15 minecraft:stone"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "exempt.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "quit"
+   }
+  }
+ ],
+ "assertions": [
+  {
+   "type": "block_state",
+   "pos": [
+    -15,
+    62,
+    -15
+   ],
+   "block": "minecraft:gold_block",
+   "note": "if data entity @p {Health:20.0f}"
+  },
+  {
+   "type": "block_state",
+   "pos": [
+    -14,
+    62,
+    -15
+   ],
+   "block": "minecraft:gold_block",
+   "note": "if entity @e[type=creeper]"
+  },
+  {
+   "type": "pixel_sanity",
+   "file": "cover.png"
+  },
+  {
+   "type": "block_state",
+   "pos": [
+    -13,
+    62,
+    -15
+   ],
+   "block": "minecraft:gold_block",
+   "note": "not: if data entity @p {Health:20.0f}"
+  },
+  {
+   "type": "pixel_sanity",
+   "file": "exempt.png"
+  }
+ ]
+}

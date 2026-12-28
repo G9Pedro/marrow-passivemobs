@@ -1,0 +1,238 @@
+namespace passivemobs
+
+// Mobs that pick targets with goals are stopped with the server's ignore rules, which cost
+// nothing until a mob asks. Mobs with a brain have no such rule, so their damage is cancelled.
+
+/// The longest an ignore rule may last: one hour.
+pub const RULE_TICKS: u32 = 72000u32
+/// Ignore rules are set again this often, well before they run out.
+pub const RENEW_TICKS: u64 = 12000u64
+/// How often neutral mobs are looked at for a target that is not hostile.
+pub const WATCH_TICKS: u64 = 10u64
+
+/// How a mob is held back.
+@derive(Copy, Eq)
+pub enum Kind {
+    /// Minecraft's `Enemy`: attacks nothing.
+    Hostile
+    /// Attacks hostile mobs only.
+    Neutral
+    /// Llamas may hit back, but leave wolves and pets alone.
+    Llama
+}
+
+/// The mobs that players have seen since the world started.
+pub struct State {
+    pub mobs: Map<u64, Kind>
+    /// The ids of the neutral mobs and llamas, which are looked at every few ticks.
+    pub watched: Vec<u64>
+    /// Mobs that players started to see during this tick.
+    pub seen: Vec<Seen>
+    pub ticks: u64
+}
+
+/// A mob and the player who started to see it.
+@derive(Copy)
+pub struct Seen {
+    pub mob: u64
+    pub watcher: u32
+}
+
+priv fn claim() -> Option<marrow.StateLease<std.Box<State>>> needs { marrow.Core } {
+    marrow.state_claim_server<std.Box<State>>() {
+        std.Box.new<State>(State { mobs: Map.new<u64, Kind>(), watched: [], seen: [], ticks: 0u64 })
+    }
+}
+
+priv fn is(type_hash: u64, name: str) -> bool {
+    type_hash == marrow.channel_hash(name)
+}
+
+/// The kind of a mob that is held back, or nothing for a mob that stays as it is. Hostile is
+/// Minecraft's own `Enemy`; the neutral ones are the `NeutralMob`s of Minecraft 26.4.1 that are
+/// not also hostile.
+pub fn kind_of(type_hash: u64, flags: u32) -> Option<Kind> {
+    if (flags & marrow.ENTITY_FLAG_HOSTILE) != 0u32 { return .Some(.Hostile) }
+    if is(type_hash, "minecraft:bee") || is(type_hash, "minecraft:iron_golem")
+        || is(type_hash, "minecraft:polar_bear") || is(type_hash, "minecraft:wolf")
+    {
+        return .Some(.Neutral)
+    }
+    if is(type_hash, "minecraft:llama") || is(type_hash, "minecraft:trader_llama") {
+        return .Some(.Llama)
+    }
+    .None
+}
+
+/// Whether a mob of this kind must not attack that target.
+pub fn forbidden(kind: Kind, target_type: u64, target_flags: u32) -> bool {
+    match kind {
+        .Hostile => true,
+        .Neutral => (target_flags & marrow.ENTITY_FLAG_HOSTILE) == 0u32,
+        .Llama => is(target_type, "minecraft:wolf") || (target_flags & marrow.ENTITY_FLAG_TAMED) != 0u32,
+    }
+}
+
+/// Mobs that attack through their brain, which no ignore rule reaches.
+priv fn has_brain(type_hash: u64) -> bool {
+    is(type_hash, "minecraft:piglin") || is(type_hash, "minecraft:piglin_brute")
+        || is(type_hash, "minecraft:hoglin") || is(type_hash, "minecraft:zoglin")
+        || is(type_hash, "minecraft:warden") || is(type_hash, "minecraft:breeze")
+        || is(type_hash, "minecraft:creaking") || is(type_hash, "minecraft:axolotl")
+        || is(type_hash, "minecraft:goat") || is(type_hash, "minecraft:nautilus")
+        || is(type_hash, "minecraft:zombie_nautilus")
+}
+
+priv fn immune(type_hash: u64) -> bool needs { marrow.Data } {
+    marrow.Data.tag_has(marrow.channel_hash("c:immune_to_pacification"), resource.key_from_bits(type_hash))
+}
+
+/// Makes a neutral mob ignore one player, and keeps the target it has when that one is allowed.
+priv fn ignore_player(mob: ai.EntityId, player: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let keep: ai.EntityId = marrow.WorldRead.entity_target(mob)
+    let allowed: bool = if ai.EntityId.is_null(keep) {
+        false
+    } else {
+        match marrow.WorldRead.entity_get(keep) {
+            .Some(info) => !forbidden(.Neutral, info.type_hash, info.flags),
+            .None => false,
+        }
+    }
+    let target: ai.EntityId = if allowed { keep } else { ai.ENTITY_NULL }
+    let _: bool = marrow.WorldWrite.entity_set_target(mob, target, marrow.player_entity(player), RULE_TICKS)
+}
+
+priv fn ignore_everything(mob: ai.EntityId) needs { marrow.WorldWrite } {
+    let _: bool = marrow.WorldWrite.entity_set_target(mob, ai.ENTITY_NULL, ai.ENTITY_NULL, RULE_TICKS)
+}
+
+/// A player starts to see a mob: the first moment it can matter, also after a restart. A mob that
+/// has just appeared cannot be read yet, so it is taken up at the end of this tick.
+pub fn on_entity_track(ev: marrow.EntityTrackEvent) needs { marrow.Core } {
+    if !ev.started || !ev.is_living || ev.is_player { return }
+    let .Some(lease) = claim() else { return }
+    defer marrow.state_release<std.Box<State>>(move lease)
+    let sl: [State] = std.Box.view_of_mut<State>(mut lease.value)
+    sl[0u64].seen.push(Seen { mob: ev.entity.bits, watcher: ev.watcher_player_id })
+}
+
+/// Puts a mob that a player sees under its rule.
+priv fn take_up(mut st: State, seen: Seen) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let mob: ai.EntityId = ai.EntityId { bits: seen.mob }
+    let .Some(info) = marrow.WorldRead.entity_get(mob) else { return }
+    let .Some(kind) = kind_of(info.type_hash, info.flags) else { return }
+    if immune(info.type_hash) { return }
+    let known: bool = st.mobs.contains(seen.mob)
+    st.mobs.insert(seen.mob, kind)
+    match kind {
+        .Hostile => ignore_everything(mob),
+        .Neutral => {
+            if !known { st.watched.push(seen.mob) }
+            ignore_player(mob, seen.watcher)
+        },
+        .Llama => {
+            if !known { st.watched.push(seen.mob) }
+        },
+    }
+}
+/// Neutral mobs also go for animals and villagers, which no rule set in advance covers.
+priv fn watch(mut st: State) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let i: u64 = 0u64
+    while i < st.watched.len() {
+        let mob: ai.EntityId = ai.EntityId { bits: st.watched[i] }
+        if marrow.WorldRead.entity_get(mob) is .None {
+            let _ = st.mobs.remove(mob.bits)
+            st.watched[i] = st.watched[st.watched.len() - 1u64]
+            let _ = st.watched.pop() ?? 0u64
+            continue
+        }
+        i += 1u64
+        let target: ai.EntityId = marrow.WorldRead.entity_target(mob)
+        if ai.EntityId.is_null(target) { continue }
+        let .Some(info) = marrow.WorldRead.entity_get(target) else { continue }
+        let kind: Kind = st.mobs.lookup(mob.bits) ?? .Neutral
+        if forbidden(kind, info.type_hash, info.flags) {
+            let _: bool = marrow.WorldWrite.entity_set_target(mob, ai.ENTITY_NULL, target, RULE_TICKS)
+        }
+    }
+}
+
+/// Sets the rules again before they run out and forgets mobs that are gone.
+priv fn renew(mut st: State) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let players: [u32; 256] = [0u32; 256]
+    let count: u64 = marrow.WorldRead.player_list(mut players).to_u64()
+    let gone: Vec<u64> = []
+    for bits in st.mobs.keys_view() {
+        let mob: ai.EntityId = ai.EntityId { bits: bits }
+        if marrow.WorldRead.entity_get(mob) is .None {
+            gone.push(bits)
+            continue
+        }
+        let kind: Kind = st.mobs.lookup(bits) ?? .Llama
+        match kind {
+            .Hostile => ignore_everything(mob),
+            .Neutral => {
+                for i in 0u64..count {
+                    ignore_player(mob, players[i])
+                }
+            },
+            .Llama => {},
+        }
+    }
+    for bits in gone {
+        let _ = st.mobs.remove(bits)
+    }
+    let i: u64 = 0u64
+    while i < st.watched.len() {
+        if st.mobs.contains(st.watched[i]) {
+            i += 1u64
+        } else {
+            st.watched[i] = st.watched[st.watched.len() - 1u64]
+            let _ = st.watched.pop() ?? 0u64
+        }
+    }
+}
+
+/// Takes up new mobs. With none and no neutral mob around it only counts.
+pub fn on_server_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let .Some(lease) = claim() else { return }
+    defer marrow.state_release<std.Box<State>>(move lease)
+    let sl: [State] = std.Box.view_of_mut<State>(mut lease.value)
+    sl[0u64].ticks += 1u64
+    if !sl[0u64].seen.is_empty() {
+        for i in 0u64..sl[0u64].seen.len() {
+            let seen: Seen = sl[0u64].seen[i]
+            take_up(mut sl[0u64], seen)
+        }
+        sl[0u64].seen.clear()
+    }
+    if sl[0u64].ticks % WATCH_TICKS == 0u64 && !sl[0u64].watched.is_empty() {
+        watch(mut sl[0u64])
+    }
+    if sl[0u64].ticks % RENEW_TICKS == 0u64 && sl[0u64].mobs.len() > 0u64 {
+        renew(mut sl[0u64])
+    }
+}
+
+/// Stops the hits that brain mobs, and the wither's side heads, land on anything not hostile.
+pub fn on_combat_damage() needs { marrow.Core, marrow.WorldRead, marrow.Data } {
+    let hit: marrow.CombatEventInfo = marrow.Core.combat_info()
+    if hit.attacker_id == 0u64 { return }
+    let .Some(attacker) = marrow.WorldRead.entity_get(ai.EntityId { bits: hit.attacker_id }) else { return }
+    let wither: bool = is(attacker.type_hash, "minecraft:wither")
+    if !wither && !has_brain(attacker.type_hash) { return }
+    let .Some(extra) = marrow.WorldRead.combat_damage_extra() else { return }
+    if extra.damage_type_hash == marrow.channel_hash("minecraft:thorns") { return }
+    if wither {
+        // Only skulls: its blast when it appears is not an attack on a target.
+        let .Some(direct) = marrow.WorldRead.entity_get(extra.direct_entity) else { return }
+        if !is(direct.type_hash, "minecraft:wither_skull") { return }
+    }
+    // A goat rams whatever is there; the others may still fight hostile mobs.
+    if !is(attacker.type_hash, "minecraft:goat") {
+        let .Some(victim) = marrow.WorldRead.entity_get(ai.EntityId { bits: hit.target_id }) else { return }
+        if (victim.flags & marrow.ENTITY_FLAG_HOSTILE) != 0u32 { return }
+    }
+    if immune(attacker.type_hash) { return }
+    marrow.Core.cancel_event()
+}

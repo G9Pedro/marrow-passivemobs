@@ -1,0 +1,228 @@
+namespace passivemobs
+
+// Targets, rules and hits against the simulated server.
+
+priv const PLAYER: u32 = 7u32
+
+priv fn spot(x: f64) -> marrow.Vec3d {
+    marrow.Vec3d { x: x, y: 64.0f64, z: 0.5f64 }
+}
+
+priv fn add(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, kind: str, x: f64, flags: u32) -> ai.EntityId {
+    let e: ai.EntityId = marrow.sim_add_entity(s, kind, 0i32, spot(x), 0.3f32, 1.8f32, 20.0f32)
+    marrow.sim_set_entity_flags(s, e, flags)
+    e
+}
+
+priv fn hostile(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, kind: str) -> ai.EntityId {
+    add(s, kind, 4.0f64, marrow.ENTITY_FLAG_HOSTILE)
+}
+
+/// A player starts to see `mob`.
+priv fn see(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, mob: ai.EntityId, kind: str) {
+    let ev: marrow.EntityTrackEvent = marrow.sim_entity_track(s, marrow.EntityTrackEvent {
+        started: true
+        watcher_player_id: PLAYER
+        entity: mob
+        dim: 0i32
+        entity_type_hash: marrow.channel_hash(kind)
+        uuid_hi: 0u64
+        uuid_lo: 1u64
+        pos: spot(4.0f64)
+        is_living: true
+        is_player: false
+    })
+    provide { marrow.SimHost(s) } {
+        on_entity_track(ev)
+        on_server_tick()
+    }
+}
+
+/// The entities `mob` has an ignore rule for; `0` stands for every target.
+priv fn rules(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, mob: ai.EntityId) -> Vec<u64> {
+    std.sync.Shared.with_mutex<marrow.SimState, Vec<u64>>(s, |mut st: marrow.SimState| -> Vec<u64> {
+        let out: Vec<u64> = []
+        for r in st.world_ops.entity_ctrl.target_ignores {
+            if r.mob_id == mob.bits { out.push(r.ignored_id) }
+        }
+        out
+    })
+}
+
+priv fn target_of(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, mob: ai.EntityId) -> u64 {
+    provide { marrow.SimHost(s) } { marrow.WorldRead.entity_target(mob).bits }
+}
+
+priv fn ticks(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, n: u64) {
+    provide { marrow.SimHost(s) } {
+        for _i in 0u64..n {
+            on_server_tick()
+        }
+    }
+}
+
+/// Whether a hit of `attacker` on `victim` still lands.
+priv fn lands(
+    s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>,
+    attacker: ai.EntityId,
+    victim: ai.EntityId,
+    direct: ai.EntityId,
+    damage_type: str,
+) -> bool {
+    marrow.sim_set_event_cancelled(s, false)
+    marrow.sim_set_combat_info(s, marrow.CombatEventInfo {
+        attacker_id: attacker.bits
+        target_id: victim.bits
+        weapon_hash: marrow.channel_hash(damage_type)
+        damage_in: 6.0f32
+        flags: 0u32
+    })
+    marrow.sim_set_combat_damage_extra(s, .Some(marrow.CombatDamageExtra {
+        damage_type_hash: marrow.channel_hash(damage_type)
+        direct_entity: direct
+    }))
+    provide { marrow.SimHost(s) } { on_combat_damage() }
+    !marrow.sim_event_cancelled(s)
+}
+
+test "a hostile mob that a player sees drops its target and ignores everything" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let zombie: ai.EntityId = hostile(s, "minecraft:zombie")
+    marrow.sim_set_entity_target(s, zombie, player)
+    see(s, zombie, "minecraft:zombie")
+    assert target_of(s, zombie) == 0u64
+    let r: Vec<u64> = rules(s, zombie)
+    assert r.len() == 1u64
+    assert r[0u64] == 0u64
+}
+
+test "an animal keeps its target and gets no rule" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let dolphin: ai.EntityId = add(s, "minecraft:dolphin", 4.0f64, 0u32)
+    marrow.sim_set_entity_target(s, dolphin, player)
+    see(s, dolphin, "minecraft:dolphin")
+    ticks(s, 20u64)
+    assert target_of(s, dolphin) == player.bits
+    assert rules(s, dolphin).is_empty()
+}
+
+test "a neutral mob ignores the player and keeps a hostile target" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let golem: ai.EntityId = add(s, "minecraft:iron_golem", 4.0f64, 0u32)
+    let zombie: ai.EntityId = hostile(s, "minecraft:zombie")
+    marrow.sim_set_entity_target(s, golem, zombie)
+    see(s, golem, "minecraft:iron_golem")
+    ticks(s, 20u64)
+    assert target_of(s, golem) == zombie.bits
+    let r: Vec<u64> = rules(s, golem)
+    assert r.len() == 1u64
+    assert r[0u64] == player.bits
+}
+
+test "a neutral mob that goes for a sheep is called off within half a second" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let wolf: ai.EntityId = add(s, "minecraft:wolf", 4.0f64, 0u32)
+    let sheep: ai.EntityId = add(s, "minecraft:sheep", 6.0f64, 0u32)
+    see(s, wolf, "minecraft:wolf")
+    marrow.sim_set_entity_target(s, wolf, sheep)
+    ticks(s, 10u64)
+    assert target_of(s, wolf) == 0u64
+    assert rules(s, wolf).contains(sheep.bits)
+}
+
+test "a llama still hits back at a player but leaves a wolf alone" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let llama: ai.EntityId = add(s, "minecraft:llama", 4.0f64, 0u32)
+    let wolf: ai.EntityId = add(s, "minecraft:wolf", 6.0f64, 0u32)
+    see(s, llama, "minecraft:llama")
+    marrow.sim_set_entity_target(s, llama, player)
+    ticks(s, 10u64)
+    assert target_of(s, llama) == player.bits
+    marrow.sim_set_entity_target(s, llama, wolf)
+    ticks(s, 10u64)
+    assert target_of(s, llama) == 0u64
+}
+
+test "the tag exempts goal mobs and brain mobs alike" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    marrow.sim_add_named_tag(s, marrow.TAG_KIND_ENTITY_TYPE, "c:immune_to_pacification",
+        [marrow.channel_hash("minecraft:zombie"), marrow.channel_hash("minecraft:piglin")])
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let zombie: ai.EntityId = hostile(s, "minecraft:zombie")
+    see(s, zombie, "minecraft:zombie")
+    assert rules(s, zombie).is_empty()
+    let piglin: ai.EntityId = hostile(s, "minecraft:piglin")
+    assert lands(s, piglin, player, piglin, "minecraft:mob_attack")
+}
+
+test "brain mobs cannot hurt players but can hurt hostile mobs" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let warden: ai.EntityId = hostile(s, "minecraft:warden")
+    let zombie: ai.EntityId = hostile(s, "minecraft:zombie")
+    assert !lands(s, warden, player, warden, "minecraft:sonic_boom")
+    assert lands(s, warden, zombie, warden, "minecraft:mob_attack")
+    let goat: ai.EntityId = add(s, "minecraft:goat", 8.0f64, 0u32)
+    assert !lands(s, goat, zombie, goat, "minecraft:mob_attack")
+}
+
+test "players, goal mobs and thorns hurt as before" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let piglin: ai.EntityId = hostile(s, "minecraft:piglin")
+    let slime: ai.EntityId = hostile(s, "minecraft:slime")
+    assert lands(s, player, piglin, player, "minecraft:player_attack")
+    assert lands(s, slime, player, slime, "minecraft:mob_attack")
+    assert lands(s, piglin, player, piglin, "minecraft:thorns")
+}
+
+test "a wither's skulls are harmless but its blast when it appears is not" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let wither: ai.EntityId = hostile(s, "minecraft:wither")
+    let skull: ai.EntityId = add(s, "minecraft:wither_skull", 3.0f64, 0u32)
+    assert !lands(s, wither, player, skull, "minecraft:wither_skull")
+    assert lands(s, wither, player, wither, "minecraft:explosion")
+}
+
+test "rules are set again long before the hour is over" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    let zombie: ai.EntityId = hostile(s, "minecraft:zombie")
+    let player: ai.EntityId = marrow.sim_add_player(s, PLAYER, 0i32, spot(0.5f64))
+    see(s, zombie, "minecraft:zombie")
+    marrow.sim_set_entity_target(s, zombie, player)
+    ticks(s, RENEW_TICKS)
+    assert target_of(s, zombie) == 0u64
+}
+
+@budget(max_heap_allocs: 0)
+priv fn quiet_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    on_server_tick()
+}
+
+test "a tick with no neutral mob allocates nothing" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        on_server_tick()
+        for _i in 0u64..40u64 {
+            quiet_tick()
+        }
+    }
+}

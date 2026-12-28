@@ -1,0 +1,20 @@
+// Unofficial Marrow port of Passive Mobs (MIT).
+// Not made by, endorsed by, or affiliated with the upstream author.
+Mod {
+    id: "passivemobs"
+    name: "Passive Mobs (Unofficial Marrow Port)"
+    version: "0.0.1"
+    description: "Hostile and neutral mobs leave you alone. Unofficial Marrow port of Passive Mobs."
+    side: .Server
+    sdk: "^0.3.18"
+    mc: ["26.4.1"]
+    license: "MIT"
+    authors: ["G9Pedro", "Tslat (upstream)"]
+    icon: "assets/passivemobs/icon.png"
+    repo: "https://github.com/G9Pedro/marrow-passivemobs"
+    homepage: "https://github.com/G9Pedro/marrow-passivemobs"
+    issues: "https://github.com/G9Pedro/marrow-passivemobs/issues"
+    caps: [.WorldRead, .WorldWrite, .Assets]
+    hooks: [.EntityTrack, .CombatDamage, .ServerTick]
+    deps: []
+}
